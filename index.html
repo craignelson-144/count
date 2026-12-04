@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1d5a41">
+<title>Voice Count</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: plain, sure, outdoors-in-gloves; big targets, few words.
+   IDEA: a walkie-talkie and a scanner for the yard: scan, tap save, move on.
+   PICTURE: two big buttons up top: Scan a label, Hold to talk.
+   COLOUR and TYPE: evergreen field, white, winterberry red only for "listening"; Barlow.
+   LAYOUT: one column: who and where, the two buttons, the card for the current line, today's lines. */
+:root{--bg:#f4f6f3;--card:#fff;--ink:#13231b;--mute:#5b6b62;--green:#1d5a41;--green2:#2f7a58;--red:#c8102e;--line:#dde4df;color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 Barlow,system-ui,sans-serif;overflow-x:clip}
+header{background:var(--green);color:#fff;padding:16px max(5vw,16px) 18px}
+h1{margin:0;font-size:30px;line-height:1.05;font-weight:700}
+.sub{margin:4px 0 0;color:#cfe6da;font-size:15px}
+main{max-width:640px;margin:0 auto;padding:14px max(4vw,14px) 48px}
+label{display:block;font-weight:600;font-size:15px;margin:0 0 6px}
+input,textarea{width:100%;font:inherit;font-size:17px;padding:12px 14px;border:2px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)}
+input:focus,textarea:focus,button:focus-visible{outline:3px solid var(--green2);outline-offset:2px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.field{margin-bottom:10px}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0 6px}
+.big{min-height:120px;border-radius:18px;border:0;color:#fff;font:700 22px/1.15 Barlow,sans-serif;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:10px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.big svg{width:34px;height:34px}
+.big small{font-weight:400;font-size:14px;opacity:.9}
+#scan{background:var(--green)}
+#talk{background:var(--green2);box-shadow:0 8px 0 #123a2a}
+#talk.on{background:var(--red);box-shadow:0 3px 0 #7d0a1d;transform:translateY(5px)}
+#talk:disabled{background:var(--mute);box-shadow:none}
+#live{min-height:2.6em;text-align:center;color:var(--mute);margin:10px 0 0;font-size:18px}
+.card{background:var(--card);border:2px solid var(--line);border-radius:16px;padding:14px;margin:12px 0}
+.card h3{margin:0;font-size:22px;line-height:1.2}
+.code{color:var(--mute);font-size:15px;margin:2px 0 10px}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+.btn{flex:1 1 140px;min-height:54px;border-radius:12px;border:0;font:700 18px Barlow,sans-serif;cursor:pointer}
+.ok{background:var(--green2);color:#fff}.no{background:transparent;color:var(--ink);border:2px solid var(--line)}
+.step{display:flex;align-items:center;gap:12px;margin:6px 0 12px}
+.step button{width:58px;height:58px;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--ink);font:700 28px Barlow,sans-serif}
+.step output{min-width:56px;text-align:center;font:700 30px Barlow,sans-serif}
+.total{font-size:16px;color:var(--mute);margin:4px 0 0}
+.note{font-size:15px;color:var(--mute);margin:6px 0 0}
+.warn{background:#fff4d6;border-color:#f0d48a}
+h2{font-size:20px;margin:24px 0 8px}
+ul{list-style:none;margin:0;padding:0}
+li{display:grid;grid-template-columns:1fr auto;gap:4px 10px;padding:12px 2px;border-bottom:1px solid var(--line)}
+li .t{font-size:18px;overflow-wrap:anywhere}
+li .m{grid-column:1;font-size:14px;color:var(--mute)}
+li button{grid-row:1/3;grid-column:2;align-self:center;min-height:44px;padding:0 12px;border-radius:10px;border:2px solid var(--line);background:transparent;color:var(--ink);font:600 15px Barlow,sans-serif}
+li button.sure{background:var(--red);color:#fff;border-color:var(--red)}
+.pending{color:var(--red)}
+#cam{position:fixed;inset:0;background:#000;z-index:20;display:flex;flex-direction:column}
+#cam[hidden]{display:none}
+#cam video{flex:1;width:100%;object-fit:cover;min-height:0}
+#cam .bar{padding:14px;background:#000}
+#cam .hint{position:absolute;top:max(18px,env(safe-area-inset-top));left:0;right:0;text-align:center;color:#fff;font-size:19px;text-shadow:0 1px 4px #000;margin:0}
+#cam .frame{position:absolute;left:50%;top:42%;width:min(70vw,300px);aspect-ratio:1;transform:translate(-50%,-50%);border:4px solid #fff;border-radius:18px;box-shadow:0 0 0 2000px #0006}
+#cam .btn{width:100%;color:#fff;border-color:#fff8}
+@media(prefers-reduced-motion:no-preference){#talk{transition:transform .08s,background .15s}}
+</style></head><body>
+<header><h1>Voice count</h1><p class="sub">Winter 2026 end-of-season count</p></header>
+<main>
+  <div class="two">
+    <div class="field"><label for="who">Your name</label><input id="who" autocomplete="name" placeholder="First name"></div>
+    <div class="field"><label for="loc">Where you are</label><input id="loc" autocomplete="off" placeholder="e.g. Shop, top of cooler"></div>
+  </div>
+
+  <div class="actions">
+    <button class="big" id="scan" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M7 12h10"/></svg>Scan a label<small>labeled boxes</small></button>
+    <button class="big" id="talk" type="button" disabled>Hold to talk<small>no label</small></button>
+  </div>
+  <p id="live" aria-live="polite">Scan a labeled box, or hold Talk and say the item and the count.</p>
+  <div id="msg" class="card warn" hidden></div>
+
+  <div id="itemcard" class="card" hidden>
+    <h3 id="iname"></h3>
+    <p class="code" id="icode"></p>
+    <label id="fulllabel">Full unopened cases here</label>
+    <div class="step"><button type="button" id="minus" aria-label="One less">&minus;</button><output id="cases">1</output><button type="button" id="plus" aria-label="One more">+</button></div>
+    <div id="loosewrap"><label for="loose">Plus loose / opened</label><input id="loose" type="number" inputmode="numeric" min="0" placeholder="0"></div>
+    <p class="total" id="itotal"></p>
+    <div class="row"><button class="btn ok" id="isave" type="button">&#10003; Save</button><button class="btn no" id="icancel" type="button">Cancel</button></div>
+  </div>
+
+  <div id="review" class="card" hidden>
+    <label for="said">Check it, fix it if needed, then save</label>
+    <textarea id="said" rows="3"></textarea>
+    <div class="row"><button class="btn ok" id="save" type="button">&#10003; Save</button><button class="btn no" id="toss" type="button">&#10007; Throw away</button></div>
+  </div>
+
+  <div class="card">
+    <label for="typed">Or type a line</label>
+    <input id="typed" placeholder="Oregonia 12 bunches" autocomplete="off" enterkeyhint="done">
+    <div class="row"><button class="btn ok" id="typesave" type="button">Save line</button></div>
+  </div>
+
+  <h2>Saved today</h2>
+  <p class="note" id="status">Loading...</p>
+  <ul id="list"></ul>
+</main>
+<div id="cam" hidden><video id="vid" playsinline muted></video><div class="frame"></div><p class="hint" id="camhint">Point at the label's QR code</p><div class="bar"><button class="btn no" id="camclose" type="button">Close</button></div></div>
+
+<script>
+(function(){
+var API='https://script.google.com/macros/s/AKfycbxWTqpLpbE0nE2fCq_3DByxPsShhg9JZ2eDIVx0U1m-tzC7aH1nuWAbEjtx5byByqnKWA/exec', KEY='a72b85a8f58b45be8bd12c8fb267553d';
+var $=function(id){return document.getElementById(id)};
+var live=$('live'),msg=$('msg'),list=$('list'),status=$('status'),who=$('who'),loc=$('loc');
+var pending=[],lines=[],confirmDel=null,items=null,cur=null;
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}}
+who.value=ls('vc_who')||'';loc.value=ls('vc_loc')||'';
+who.addEventListener('change',function(){ls('vc_who',who.value.trim());load()});
+loc.addEventListener('change',function(){ls('vc_loc',loc.value.trim())});
+try{pending=JSON.parse(ls('vc_pending')||'[]')}catch(e){pending=[]}
+try{items=JSON.parse(ls('vc_items')||'null')}catch(e){}
+function keep(){ls('vc_pending',JSON.stringify(pending))}
+function say(t){msg.textContent=t;msg.hidden=!t}
+function newKey(){return 'g'+Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
+function needName(){if(who.value.trim())return false;say('Type your name at the top first.');who.focus();return true}
+
+function call(op,extra){
+  var body=Object.assign({key:KEY,op:op,who:who.value.trim()},extra||{});
+  return fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body),redirect:'follow'})
+    .then(function(r){return r.json()}).then(function(j){if(!j.ok&&j.error!=='empty')throw new Error(j.error||'failed');return j});
+}
+
+/* ---- saving ---- */
+var flushing=false;
+function flush(){
+  if(flushing||!pending.length)return;flushing=true;
+  var p=pending[0];
+  call('save',{line:p,who:p.who}).then(function(){pending.shift();keep();flushing=false;render();if(pending.length)flush();else load()})
+  .catch(function(e){flushing=false;status.textContent=String(e.message)==='bad key'?'This page can\'t save (bad key). Tell Craig.':'Not connected. Lines are kept on this phone and will retry.';render()});
+}
+function queue(line){line.key=newKey();line.loc=loc.value.trim();line.who=who.value.trim();pending.push(line);keep();render();flush()}
+function render(){
+  var h=pending.map(function(p){return '<li><span class="t">'+esc(p.text)+'</span><span class="m pending">Not saved yet: will retry</span></li>'}).join('');
+  h+=lines.map(function(l){return '<li><span class="t">'+esc(l.text)+'</span><span class="m">'+esc(l.who)+' &middot; '+esc(l.time)+(l.loc?' &middot; '+esc(l.loc):'')+'</span>'+(l.mine?'<button type="button" data-k="'+esc(l.key)+'" class="'+(confirmDel===l.key?'sure':'')+'">'+(confirmDel===l.key?'Delete?':'Remove')+'</button>':'')+'</li>'}).join('');
+  list.innerHTML=h;
+}
+function load(){call('recent').then(function(j){lines=j.lines||[];status.textContent=lines.length?lines.length+' line'+(lines.length===1?'':'s')+' saved today':'No lines yet today.';render()}).catch(function(){status.textContent='Can\'t reach the sheet right now. New lines are kept and will retry.'})}
+list.addEventListener('click',function(e){var b=e.target.closest('button[data-k]');if(!b)return;var k=b.getAttribute('data-k');if(confirmDel!==k){confirmDel=k;render();return}confirmDel=null;call('remove',{k:k}).then(load).catch(function(){status.textContent='Couldn\'t remove that line. Try again.'})});
+
+/* ---- typing ---- */
+$('typesave').onclick=function(){var v=$('typed').value.trim();if(!v||needName())return;queue({text:v});$('typed').value='';live.textContent='Saved.'};
+$('typed').addEventListener('keydown',function(e){if(e.key==='Enter')$('typesave').click()});
+
+/* ---- hold to talk ---- */
+var talk=$('talk'),review=$('review'),said=$('said');
+var R=window.SpeechRecognition||window.webkitSpeechRecognition,rec=null,buf='',interim='',holding=false;
+function idle(){talk.classList.remove('on');talk.innerHTML='Hold to talk<small>no label</small>'}
+if(R){
+  rec=new R();rec.lang='en-US';rec.continuous=true;rec.interimResults=true;
+  rec.onresult=function(e){interim='';for(var i=e.resultIndex;i<e.results.length;i++){if(e.results[i].isFinal)buf+=' '+e.results[i][0].transcript;else interim+=e.results[i][0].transcript}live.textContent=(buf+' '+interim).trim()||'Listening...'};
+  rec.onerror=function(e){if(e.error==='not-allowed'||e.error==='service-not-allowed')say('The microphone is blocked. In Chrome tap the icon left of the address, then Permissions, and allow the microphone. You can still type lines.');else if(e.error!=='no-speech'&&e.error!=='aborted')live.textContent='Didn\'t catch that. Hold and try again.'};
+  rec.onend=function(){idle();var t=(buf+' '+interim).trim();buf='';interim='';holding=false;if(!t){live.textContent='Nothing heard. Hold the button while you talk.';return}said.value=t;review.hidden=false;live.textContent='Check the line below.'};
+  talk.disabled=false;idle();
+}else{talk.innerHTML='Voice off<small>use Chrome</small>'}
+talk.addEventListener('pointerdown',function(e){if(!rec)return;e.preventDefault();if(needName())return;try{talk.setPointerCapture(e.pointerId)}catch(_){}holding=true;buf='';interim='';review.hidden=true;$('itemcard').hidden=true;say('');live.textContent='Listening...';talk.classList.add('on');talk.innerHTML='Listening<small>let go when done</small>';try{rec.start()}catch(_){}});
+function up(){if(!holding)return;holding=false;talk.classList.remove('on');talk.innerHTML='Finishing...';try{rec.stop()}catch(_){idle()}}
+['pointerup','pointercancel','lostpointercapture'].forEach(function(ev){talk.addEventListener(ev,up)});
+talk.addEventListener('contextmenu',function(e){e.preventDefault()});
+$('save').onclick=function(){var v=said.value.trim();if(v)queue({text:v});review.hidden=true;said.value='';live.textContent='Saved. Scan or talk for the next one.'};
+$('toss').onclick=function(){review.hidden=true;said.value='';live.textContent='Thrown away.'};
+
+/* ---- items and the label card ---- */
+function getItems(cb){call('items').then(function(j){items=j.items;ls('vc_items',JSON.stringify(items));cb&&cb()}).catch(function(){cb&&cb()})}
+getItems();
+function codeFrom(t){var m=String(t).match(/FG-?(\d{3})/i);return m?'FG-'+m[1]:null}
+var card=$('itemcard'),cases=$('cases'),loose=$('loose');
+function showTotal(){if(!cur)return;var it=cur.it,n=+cases.value||0,l=+loose.value||0;$('itotal').textContent=it&&it.cs?'Total: '+(n*it.cs+l)+' '+it.unit:''}
+function openItem(code){
+  var go=function(){
+    var it=items&&items[code];cur={code:code,it:it};
+    $('iname').textContent=it?it.name:'Unknown label '+code;
+    $('icode').textContent=code+(it&&it.cs?' · case of '+it.cs+' '+it.unit:it?' · counted in '+it.unit:'');
+    var hasCase=!!(it&&it.cs);
+    $('fulllabel').textContent=hasCase?'Full unopened cases here':'How many here';
+    $('loosewrap').hidden=!hasCase;
+    cases.value='1';loose.value='';showTotal();review.hidden=true;
+    card.hidden=false;card.scrollIntoView({behavior:'smooth',block:'center'});
+  };
+  if(items&&items[code])go();else getItems(go);
+}
+$('minus').onclick=function(){cases.value=Math.max(0,(+cases.value||0)-1);showTotal()};
+$('plus').onclick=function(){cases.value=(+cases.value||0)+1;showTotal()};
+loose.addEventListener('input',showTotal);
+$('icancel').onclick=function(){card.hidden=true;cur=null};
+$('isave').onclick=function(){
+  if(!cur||needName())return;var it=cur.it,n=+cases.value||0,l=+loose.value||0,name=it?it.name:'Unknown '+cur.code,qty,text;
+  if(it&&it.cs){qty=n*it.cs+l;text=cur.code+' '+name+': '+n+' full case'+(n===1?'':'s')+(l?' + '+l+' loose':'')+' = '+qty+' '+it.unit}
+  else{qty=n;text=cur.code+' '+name+': '+n+(it?' '+it.unit:'')}
+  queue({text:text,item:name,qty:qty});card.hidden=true;cur=null;live.textContent='Saved. Scan the next label.';
+};
+
+/* ---- in-page scanner ---- */
+var stream=null,scanning=false,detector=null,cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});
+function stopCam(){scanning=false;if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}$('cam').hidden=true}
+$('camclose').onclick=stopCam;
+function loadJsQR(cb){if(window.jsQR)return cb();var srcs=['https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js','https://unpkg.com/jsqr@1.4.0/dist/jsQR.js'];(function next(i){if(i>=srcs.length){say('The scanner couldn\'t load. Check signal, or use the phone camera.');stopCam();return}var s=document.createElement('script');s.src=srcs[i];s.onload=function(){window.jsQR?cb():next(i+1)};s.onerror=function(){next(i+1)};document.head.appendChild(s)})(0)}
+function found(txt){var c=codeFrom(txt);if(!c){$('camhint').textContent='That isn\'t one of our labels';return false}stopCam();if(navigator.vibrate)navigator.vibrate(80);openItem(c);return true}
+function tick(){
+  if(!scanning)return;var v=$('vid');
+  if(v.readyState>=2){
+    if(detector){detector.detect(v).then(function(r){if(r&&r.length&&found(r[0].rawValue))return;setTimeout(tick,60)}).catch(function(){setTimeout(tick,120)});return}
+    if(window.jsQR){var w=v.videoWidth,h=v.videoHeight,s=Math.min(1,720/Math.max(w,h));cv.width=w*s;cv.height=h*s;cx.drawImage(v,0,0,cv.width,cv.height);var r=jsQR(cx.getImageData(0,0,cv.width,cv.height).data,cv.width,cv.height,{inversionAttempts:'dontInvert'});if(r&&found(r.data))return}
+  }
+  setTimeout(tick,100);
+}
+$('scan').onclick=function(){
+  card.hidden=true;review.hidden=true;say('');
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){say('This phone can\'t open the camera here.');return}
+  $('camhint').textContent='Point at the label\'s QR code';
+  navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false}).then(function(s){
+    stream=s;var v=$('vid');v.srcObject=s;v.play();$('cam').hidden=false;scanning=true;
+    if('BarcodeDetector' in window){try{detector=new BarcodeDetector({formats:['qr_code']})}catch(e){detector=null}}
+    if(detector)tick();else loadJsQR(tick);
+  }).catch(function(e){say(e&&e.name==='NotAllowedError'?'The camera is blocked. In Chrome tap the icon left of the address, then Permissions, and allow the camera.':'Couldn\'t open the camera ('+(e&&e.name||'error')+').')});
+};
+
+/* a label scanned with the phone camera can open this page as ?i=FG-118 */
+var q=codeFrom(new URLSearchParams(location.search).get('i')||'');if(q)openItem(q);
+
+window.addEventListener('online',flush);
+setInterval(function(){flush();load()},30000);
+render();load();flush();
+})();
+</script>
+</body></html>
