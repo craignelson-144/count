@@ -12,6 +12,7 @@
    LAYOUT: one column: who and where, the two buttons, the card for the current line, today's lines. */
 :root{--bg:#f4f6f3;--card:#fff;--ink:#13231b;--mute:#5b6b62;--green:#1d5a41;--green2:#2f7a58;--red:#c8102e;--line:#dde4df;color-scheme:light}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 Barlow,system-ui,sans-serif;overflow-x:clip}
 header{background:var(--green);color:#fff;padding:16px max(5vw,16px) 18px}
 h1{margin:0;font-size:30px;line-height:1.05;font-weight:700}
@@ -73,6 +74,7 @@ li button.sure{background:var(--red);color:#fff;border-color:var(--red)}
   </div>
   <p id="live" aria-live="polite">Scan a labeled box, or hold Talk and say the item and the count.</p>
   <div id="msg" class="card warn" hidden></div>
+  <div id="copyrow" class="row" hidden><button class="btn no" id="copylink" type="button">Copy link</button></div>
 
   <div id="itemcard" class="card" hidden>
     <h3 id="iname"></h3>
@@ -116,7 +118,8 @@ loc.addEventListener('change',function(){ls('vc_loc',loc.value.trim())});
 try{pending=JSON.parse(ls('vc_pending')||'[]')}catch(e){pending=[]}
 try{items=JSON.parse(ls('vc_items')||'null')}catch(e){}
 function keep(){ls('vc_pending',JSON.stringify(pending))}
-function say(t){msg.textContent=t;msg.hidden=!t}
+function say(t){msg.textContent=t;msg.hidden=!t;if(!t)$('copyrow').hidden=true}
+function showCopy(){if(iosOther)$('copyrow').hidden=false}
 function newKey(){return 'g'+Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
 function needName(){if(who.value.trim())return false;say('Type your name at the top first.');who.focus();return true}
 
@@ -143,6 +146,7 @@ function render(){
 function load(){call('recent').then(function(j){lines=j.lines||[];status.textContent=lines.length?lines.length+' line'+(lines.length===1?'':'s')+' saved today':'No lines yet today.';render()}).catch(function(){status.textContent='Can\'t reach the sheet right now. New lines are kept and will retry.'})}
 list.addEventListener('click',function(e){var b=e.target.closest('button[data-k]');if(!b)return;var k=b.getAttribute('data-k');if(confirmDel!==k){confirmDel=k;render();return}confirmDel=null;call('remove',{k:k}).then(load).catch(function(){status.textContent='Couldn\'t remove that line. Try again.'})});
 
+$('copylink').onclick=function(){var u=location.origin+location.pathname;(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(function(){$('copylink').textContent='Copied: now open Safari and paste'}).catch(function(){prompt('Copy this link:',u)})};
 /* ---- typing ---- */
 $('typesave').onclick=function(){var v=$('typed').value.trim();if(!v||needName())return;queue({text:v});$('typed').value='';live.textContent='Saved.'};
 $('typed').addEventListener('keydown',function(e){if(e.key==='Enter')$('typesave').click()});
@@ -150,15 +154,23 @@ $('typed').addEventListener('keydown',function(e){if(e.key==='Enter')$('typesave
 /* ---- hold to talk ---- */
 var talk=$('talk'),review=$('review'),said=$('said');
 var R=window.SpeechRecognition||window.webkitSpeechRecognition,rec=null,buf='',interim='',holding=false;
+var ua=navigator.userAgent,isIOS=/iPhone|iPad|iPod/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+var iosOther=isIOS&&/CriOS|FxiOS|EdgiOS|GSA|OPiOS/.test(ua);
+function micHelp(){
+  if(iosOther)return 'On iPhone, talking only works in Safari. Tap "Copy link", open Safari, paste it in the address bar. You can still scan and type here.';
+  if(isIOS)return 'The microphone is blocked. On the iPhone go to Settings > General > Keyboard and turn on Enable Dictation, and make sure Siri is on. Then in Safari tap "aA" in the address bar > Website Settings > Microphone > Allow, and reload.';
+  return 'The microphone is blocked. In Chrome tap the icon left of the address > Permissions > Microphone > Allow. If it is already allowed: phone Settings > Apps > Chrome > Permissions > Microphone > Allow. Then reload.';
+}
 function idle(){talk.classList.remove('on');talk.innerHTML='Hold to talk<small>no label</small>'}
 if(R){
   rec=new R();rec.lang='en-US';rec.continuous=true;rec.interimResults=true;
   rec.onresult=function(e){interim='';for(var i=e.resultIndex;i<e.results.length;i++){if(e.results[i].isFinal)buf+=' '+e.results[i][0].transcript;else interim+=e.results[i][0].transcript}live.textContent=(buf+' '+interim).trim()||'Listening...'};
-  rec.onerror=function(e){if(e.error==='not-allowed'||e.error==='service-not-allowed')say('The microphone is blocked. In Chrome tap the icon left of the address, then Permissions, and allow the microphone. You can still type lines.');else if(e.error!=='no-speech'&&e.error!=='aborted')live.textContent='Didn\'t catch that. Hold and try again.'};
+  rec.onerror=function(e){if(e.error==='not-allowed'||e.error==='service-not-allowed'||e.error==='audio-capture'){say(micHelp());showCopy()}else if(e.error!=='no-speech'&&e.error!=='aborted')live.textContent='Didn\'t catch that. Hold and try again.'};
   rec.onend=function(){idle();var t=(buf+' '+interim).trim();buf='';interim='';holding=false;if(!t){live.textContent='Nothing heard. Hold the button while you talk.';return}said.value=t;review.hidden=false;live.textContent='Check the line below.'};
   talk.disabled=false;idle();
-}else{talk.innerHTML='Voice off<small>use Chrome</small>'}
-talk.addEventListener('pointerdown',function(e){if(!rec)return;e.preventDefault();if(needName())return;try{talk.setPointerCapture(e.pointerId)}catch(_){}holding=true;buf='';interim='';review.hidden=true;$('itemcard').hidden=true;say('');live.textContent='Listening...';talk.classList.add('on');talk.innerHTML='Listening<small>let go when done</small>';try{rec.start()}catch(_){}});
+}else{talk.innerHTML='Voice off<small>'+(isIOS?'use Safari':'use Chrome')+'</small>'}
+if(iosOther){say(micHelp());showCopy()}
+talk.addEventListener('pointerdown',function(e){if(iosOther||!rec){say(micHelp());showCopy();return}e.preventDefault();if(needName())return;try{talk.setPointerCapture(e.pointerId)}catch(_){}holding=true;buf='';interim='';review.hidden=true;$('itemcard').hidden=true;say('');live.textContent='Listening...';talk.classList.add('on');talk.innerHTML='Listening<small>let go when done</small>';try{rec.start()}catch(_){}});
 function up(){if(!holding)return;holding=false;talk.classList.remove('on');talk.innerHTML='Finishing...';try{rec.stop()}catch(_){idle()}}
 ['pointerup','pointercancel','lostpointercapture'].forEach(function(ev){talk.addEventListener(ev,up)});
 talk.addEventListener('contextmenu',function(e){e.preventDefault()});
