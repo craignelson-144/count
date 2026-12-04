@@ -59,6 +59,17 @@ li button.sure{background:var(--red);color:#fff;border-color:var(--red)}
 #cam .hint{position:absolute;top:max(18px,env(safe-area-inset-top));left:0;right:0;text-align:center;color:#fff;font-size:19px;text-shadow:0 1px 4px #000;margin:0}
 #cam .frame{position:absolute;left:50%;top:42%;width:min(70vw,300px);aspect-ratio:1;transform:translate(-50%,-50%);border:4px solid #fff;border-radius:18px;box-shadow:0 0 0 2000px #0006}
 #cam .btn{width:100%;color:#fff;border-color:#fff8}
+.help{background:var(--card);border:2px solid var(--line);border-radius:16px;margin:0 0 12px}
+.help summary{cursor:pointer;padding:14px;font-weight:700;font-size:18px;list-style:none;display:flex;justify-content:space-between;align-items:center;min-height:52px}
+.help summary::-webkit-details-marker{display:none}
+.help summary::after{content:'+';font-size:26px;line-height:1;color:var(--green2)}
+.help[open] summary::after{content:'\2212'}
+.help .body{padding:0 16px 14px}
+.help h4{margin:14px 0 4px;font-size:17px;color:var(--green)}
+.help ol{margin:0;padding-left:22px}
+.help li{display:list-item;border:0;padding:3px 0;font-size:16px}
+.help .ios{background:#eef5f1;border-radius:12px;padding:10px 12px;margin-top:12px}
+a.btn{display:flex;align-items:center;justify-content:center;text-decoration:none}
 @media(prefers-reduced-motion:no-preference){#talk{transition:transform .08s,background .15s}}
 </style></head><body>
 <header><h1>Voice count</h1><p class="sub">Winter 2026 end-of-season count</p></header>
@@ -68,13 +79,45 @@ li button.sure{background:var(--red);color:#fff;border-color:var(--red)}
     <div class="field"><label for="loc">Where you are</label><input id="loc" autocomplete="off" placeholder="e.g. Shop, top of cooler"></div>
   </div>
 
+  <details class="help" id="help">
+    <summary>How to use this page</summary>
+    <div class="body">
+      <h4>First time on your phone</h4>
+      <ol>
+        <li>Type your first name and where you are counting. The page remembers both.</li>
+        <li>When the phone asks to use the camera or microphone, tap <b>Allow</b>.</li>
+      </ol>
+      <h4>Box with a label</h4>
+      <ol>
+        <li>Tap <b>Scan a label</b> and point the camera at the QR code.</li>
+        <li>The item pops up with 1 full case. Tap <b>+</b> if there are more sealed cases of it here.</li>
+        <li>Opened case? Type how many are loose.</li>
+        <li>Tap <b>Save</b>, then scan the next label.</li>
+      </ol>
+      <h4>No label</h4>
+      <ol>
+        <li>Press and <b>hold</b> Hold to talk. Say the item and the count, like "Oregonia 12 bunches" or "Pomegranate red 2 cases plus 14 loose".</li>
+        <li>Let go, check the words, fix anything wrong, then tap <b>Save</b>.</li>
+        <li>One item per press works best. You can also type a line instead.</li>
+      </ol>
+      <h4>Mistakes and bad signal</h4>
+      <ol>
+        <li>Saved something wrong? Find it under Saved today and tap <b>Remove</b>, then <b>Delete?</b> You can remove your own lines from today.</li>
+        <li>No signal? Keep going. Lines wait on your phone and save when signal comes back.</li>
+      </ol>
+      <div class="ios">
+        <b>iPhone:</b> talking only works in <b>Safari</b>, not Chrome. Open this page in Safari once, tap the Share button, then <b>Add to Home Screen</b>. Use that icon from then on.
+      </div>
+    </div>
+  </details>
+
   <div class="actions">
     <button class="big" id="scan" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M7 12h10"/></svg>Scan a label<small>labeled boxes</small></button>
     <button class="big" id="talk" type="button" disabled>Hold to talk<small>no label</small></button>
   </div>
   <p id="live" aria-live="polite">Scan a labeled box, or hold Talk and say the item and the count.</p>
   <div id="msg" class="card warn" hidden></div>
-  <div id="copyrow" class="row" hidden><button class="btn no" id="copylink" type="button">Copy link</button></div>
+  <div id="copyrow" class="row" hidden><a class="btn ok" id="opensafari" href="#">Open in Safari</a><button class="btn no" id="copylink" type="button">Copy link</button></div>
 
   <div id="itemcard" class="card" hidden>
     <h3 id="iname"></h3>
@@ -112,7 +155,7 @@ var live=$('live'),msg=$('msg'),list=$('list'),status=$('status'),who=$('who'),l
 var pending=[],lines=[],confirmDel=null,items=null,cur=null;
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}}
-who.value=ls('vc_who')||'';loc.value=ls('vc_loc')||'';
+who.value=ls('vc_who')||'';if(!who.value)$('help').open=true;loc.value=ls('vc_loc')||'';
 who.addEventListener('change',function(){ls('vc_who',who.value.trim());load()});
 loc.addEventListener('change',function(){ls('vc_loc',loc.value.trim())});
 try{pending=JSON.parse(ls('vc_pending')||'[]')}catch(e){pending=[]}
@@ -146,6 +189,7 @@ function render(){
 function load(){call('recent').then(function(j){lines=j.lines||[];status.textContent=lines.length?lines.length+' line'+(lines.length===1?'':'s')+' saved today':'No lines yet today.';render()}).catch(function(){status.textContent='Can\'t reach the sheet right now. New lines are kept and will retry.'})}
 list.addEventListener('click',function(e){var b=e.target.closest('button[data-k]');if(!b)return;var k=b.getAttribute('data-k');if(confirmDel!==k){confirmDel=k;render();return}confirmDel=null;call('remove',{k:k}).then(load).catch(function(){status.textContent='Couldn\'t remove that line. Try again.'})});
 
+$('opensafari').href='x-safari-'+location.origin+location.pathname+location.search;
 $('copylink').onclick=function(){var u=location.origin+location.pathname;(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(function(){$('copylink').textContent='Copied: now open Safari and paste'}).catch(function(){prompt('Copy this link:',u)})};
 /* ---- typing ---- */
 $('typesave').onclick=function(){var v=$('typed').value.trim();if(!v||needName())return;queue({text:v});$('typed').value='';live.textContent='Saved.'};
@@ -157,7 +201,7 @@ var R=window.SpeechRecognition||window.webkitSpeechRecognition,rec=null,buf='',i
 var ua=navigator.userAgent,isIOS=/iPhone|iPad|iPod/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 var iosOther=isIOS&&/CriOS|FxiOS|EdgiOS|GSA|OPiOS/.test(ua);
 function micHelp(){
-  if(iosOther)return 'On iPhone, talking only works in Safari. Tap "Copy link", open Safari, paste it in the address bar. You can still scan and type here.';
+  if(iosOther)return 'On iPhone, talking only works in Safari. Tap "Open in Safari". If that does nothing, tap "Copy link", open Safari and paste it in the address bar. You can still scan and type here.';
   if(isIOS)return 'The microphone is blocked. On the iPhone go to Settings > General > Keyboard and turn on Enable Dictation, and make sure Siri is on. Then in Safari tap "aA" in the address bar > Website Settings > Microphone > Allow, and reload.';
   return 'The microphone is blocked. In Chrome tap the icon left of the address > Permissions > Microphone > Allow. If it is already allowed: phone Settings > Apps > Chrome > Permissions > Microphone > Allow. Then reload.';
 }
