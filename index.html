@@ -72,6 +72,10 @@ li button.sure{background:var(--red);color:#fff;border-color:var(--red)}
 .help li{display:list-item;border:0;padding:3px 0;font-size:16px}
 .help .ios{background:#eef5f1;border-radius:12px;padding:10px 12px;margin-top:12px}
 a.btn{display:flex;align-items:center;justify-content:center;text-decoration:none}
+.match{margin-top:10px;padding:10px 12px;border-radius:12px;font-size:17px;line-height:1.35}
+.match.good{background:#e6f3ec;border:2px solid #9fceb3}
+.match.warn{background:#fff4d6;border:2px solid #f0d48a}
+.match b{font-size:18px}
 @media(prefers-reduced-motion:no-preference){#talk{transition:transform .08s,background .15s}}
 </style></head><body>
 <header><h1>InvenTopi</h1><p class="sub">Winter 2026 end-of-season count</p></header>
@@ -100,6 +104,7 @@ a.btn{display:flex;align-items:center;justify-content:center;text-decoration:non
       <ol>
         <li>Press and <b>hold</b> Hold to talk. Say the item and the count, like "Oregonia 12 bunches" or "Pomegranate red 2 cases plus 14 loose".</li>
         <li>Let go, check the words, fix anything wrong, then tap <b>Save</b>.</li>
+        <li>Box has a Clesen number? Say it first, then the quantity: "0717, quantity 1". The item name shows up before you save so you can check it.</li>
         <li>One item per press works best. You can also type a line instead.</li>
       </ol>
       <h4>Mistakes and bad signal</h4>
@@ -134,6 +139,7 @@ a.btn{display:flex;align-items:center;justify-content:center;text-decoration:non
   <div id="review" class="card" hidden>
     <label for="said">Check it, fix it if needed, then save</label>
     <textarea id="said" rows="3"></textarea>
+    <div id="match" class="match" hidden></div>
     <div class="row"><button class="btn ok" id="save" type="button">&#10003; Save</button><button class="btn no" id="toss" type="button">&#10007; Throw away</button></div>
   </div>
 
@@ -162,6 +168,7 @@ who.addEventListener('change',function(){ls('vc_who',who.value.trim());load()});
 loc.addEventListener('change',function(){ls('vc_loc',loc.value.trim())});
 try{pending=JSON.parse(ls('vc_pending')||'[]')}catch(e){pending=[]}
 try{items=JSON.parse(ls('vc_items')||'null')}catch(e){}
+var vendors={};try{vendors=JSON.parse(ls('vc_vendors')||'{}')}catch(e){}
 function keep(){ls('vc_pending',JSON.stringify(pending))}
 function say(t){msg.textContent=t;msg.hidden=!t;if(!t)$('copyrow').hidden=true}
 function showCopy(){if(iosOther)$('copyrow').hidden=false}
@@ -212,7 +219,7 @@ if(R){
   rec=new R();rec.lang='en-US';rec.continuous=true;rec.interimResults=true;
   rec.onresult=function(e){interim='';for(var i=e.resultIndex;i<e.results.length;i++){if(e.results[i].isFinal)buf+=' '+e.results[i][0].transcript;else interim+=e.results[i][0].transcript}live.textContent=(buf+' '+interim).trim()||'Listening...'};
   rec.onerror=function(e){if(e.error==='not-allowed'||e.error==='service-not-allowed'||e.error==='audio-capture'){say(micHelp());showCopy()}else if(e.error!=='no-speech'&&e.error!=='aborted')live.textContent='Didn\'t catch that. Hold and try again.'};
-  rec.onend=function(){idle();var t=(buf+' '+interim).trim();buf='';interim='';holding=false;if(!t){live.textContent='Nothing heard. Hold the button while you talk.';return}said.value=t;review.hidden=false;live.textContent='Check the line below.'};
+  rec.onend=function(){idle();var t=(buf+' '+interim).trim();buf='';interim='';holding=false;if(!t){live.textContent='Nothing heard. Hold the button while you talk.';return}said.value=t;review.hidden=false;showMatch();live.textContent='Check the line below.'};
   talk.disabled=false;idle();
 }else{talk.innerHTML='Voice off<small>'+(isIOS?'use Safari':'use Chrome')+'</small>'}
 if(iosOther){say(micHelp());showCopy()}
@@ -220,11 +227,56 @@ talk.addEventListener('pointerdown',function(e){if(iosOther||!rec){say(micHelp()
 function up(){if(!holding)return;holding=false;talk.classList.remove('on');talk.innerHTML='Finishing...';try{rec.stop()}catch(_){idle()}}
 ['pointerup','pointercancel','lostpointercapture'].forEach(function(ev){talk.addEventListener(ev,up)});
 talk.addEventListener('contextmenu',function(e){e.preventDefault()});
-$('save').onclick=function(){var v=said.value.trim();if(v)queue({text:v});review.hidden=true;said.value='';live.textContent='Saved. Scan or talk for the next one.'};
-$('toss').onclick=function(){review.hidden=true;said.value='';live.textContent='Thrown away.'};
+
+/* ---- spoken item numbers: "0717 quantity 1" -> Cedar Incense Case x1 ---- */
+var WORDS={zero:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20,thirty:30,forty:40,fifty:50,a:1,an:1,single:1,won:1,to:null,too:null,for:null};
+function parseLine(text){
+  var t=' '+String(text).toLowerCase().replace(/#/g,' number ').replace(/[,.;:]/g,' ')+' ';
+  var toks=t.split(/\s+/).filter(Boolean),r={num:null,it:null,qty:null,cases:false};
+  for(var i=0;i<toks.length;i++){var w=toks[i];if(WORDS.hasOwnProperty(w)&&WORDS[w]!==null&&!(w==='a'||w==='an')||(w==='a'||w==='an')&&/^(case|cases|bunch|bale|box)/.test(toks[i+1]||''))toks[i]=String(WORDS[w])}
+  var isMark=function(w){return /^(number|no|item|code|num|sku)$/.test(w)};
+  var used=-1;
+  for(var i=0;i<toks.length;i++){
+    var w=toks[i];if(!/^\d{3,5}$/.test(w))continue;
+    var marked=i>0&&isMark(toks[i-1]),lead=w.charAt(0)==='0',key=w.replace(/^0+/,'');
+    if(vendors[key]&&(marked||lead||w.length>=4)){r.num=w;r.it=vendors[key];used=i;break}
+    if(w.length===5&&w.charAt(0)==='1'&&vendors[w.slice(1).replace(/^0+/,'')]){r.num=w.slice(1);r.it=vendors[w.slice(1).replace(/^0+/,'')];r.qty=1;r.split=true;used=i;break}
+    if(marked||lead){r.num=w;used=i;break}
+  }
+  if(r.qty===null){
+    var best=null;
+    for(var i=0;i<toks.length;i++){
+      if(i===used||!/^\d{1,3}$/.test(toks[i]))continue;
+      var prev=toks[i-1]||'',next=toks[i+1]||'';
+      if(/^(pack|of|per|inch|in|foot|feet|ft)$/.test(prev)&&prev!=='of')continue;
+      if(/^(inch|inches|in|foot|feet|ft|mm|"|')$/.test(next))continue;
+      if(prev==='of'&&(toks[i-2]||'')!=='quantity')continue;
+      var score=/^(quantity|qty|count)$/.test(prev)||(prev==='of'&&toks[i-2]==='quantity')?3:/^(case|cases|bunch|bunches|bale|bales|box|boxes|each)/.test(next)?2:1;
+      if(!best||score>best.s)best={v:+toks[i],s:score,cases:/^(case|cases|box|boxes)$/.test(next)};
+    }
+    if(best){r.qty=best.v;r.cases=best.cases}
+  }
+  return r;
+}
+function showMatch(){
+  var m=$('match'),r=parseLine(said.value);curMatch=null;
+  if(!r.num){m.hidden=true;return}
+  m.hidden=false;
+  if(!r.it){m.className='match warn';m.textContent='Number '+r.num+' isn\'t in our item list yet. It will still save as you said it.';return}
+  var it=r.it,q=r.qty,tot=null,txt='';
+  if(q!==null){tot=r.cases&&it.cs>1?q*it.cs:q;txt=' · qty '+q+(r.cases?' case'+(q===1?'':'s'):'')+(r.cases&&it.cs>1?' = '+tot+' '+plural(it.unit,tot):'')}
+  m.className=q===null?'match warn':'match good';
+  m.innerHTML='<b>'+esc(r.num.replace(/^0+/,'').padStart(4,'0'))+' = '+esc(it.name)+'</b>'+esc(txt)+(q===null?'<br>No quantity heard. Add it to the words above, like "quantity 2".':'')+(r.split?'<br>Heard "1'+esc(r.num)+'": read as 1 of '+esc(r.num)+'.':'');
+  if(q!==null)curMatch={item:it.name,qty:tot};
+}
+function plural(u,n){u=String(u).toLowerCase();if(u==='each'||n===1)return u;return u+(/(ch|sh|s|x)$/.test(u)?'es':'s')}
+var curMatch=null;
+said.addEventListener('input',showMatch);
+$('save').onclick=function(){var v=said.value.trim();if(v){var l={text:v};if(curMatch){l.item=curMatch.item;l.qty=curMatch.qty}queue(l)}review.hidden=true;said.value='';$('match').hidden=true;curMatch=null;live.textContent='Saved. Scan or talk for the next one.'};
+$('toss').onclick=function(){review.hidden=true;said.value='';$('match').hidden=true;curMatch=null;live.textContent='Thrown away.'};
 
 /* ---- items and the label card ---- */
-function getItems(cb){call('items').then(function(j){items=j.items;ls('vc_items',JSON.stringify(items));cb&&cb()}).catch(function(){cb&&cb()})}
+function getItems(cb){call('items').then(function(j){items=j.items;vendors=j.vendors||{};ls('vc_items',JSON.stringify(items));ls('vc_vendors',JSON.stringify(vendors));cb&&cb()}).catch(function(){cb&&cb()})}
 getItems();
 function codeFrom(t){var m=String(t).match(/FG-?(\d{3})/i);return m?'FG-'+m[1]:null}
 var card=$('itemcard'),cases=$('cases'),loose=$('loose');
